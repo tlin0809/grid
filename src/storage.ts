@@ -13,6 +13,19 @@ import {
 
 const KEY = "grids-v1";
 const MODES: ScheduleMode[] = ["school", "teaching", "life"];
+let revision: string | null = null;
+
+export function parseRevision(value: unknown): string | null {
+  if (typeof value !== "string" || value.length > 40) return null;
+  const time = Date.parse(value);
+  if (!Number.isFinite(time)) return null;
+  const max = Date.now() + 24 * 60 * 60 * 1000;
+  return new Date(Math.min(time, max)).toISOString();
+}
+
+export function scheduleRevision(): string | null {
+  return revision;
+}
 
 export function emptyBook(mode: ScheduleMode): CalendarBook {
   return {
@@ -293,12 +306,30 @@ export function normalizeStore(input: unknown): Store | null {
   return unpack(readName(raw.profile?.name), legacyMode, calendars);
 }
 
+export function lessonCount(store: Store): number {
+  return MODES.reduce((sum, mode) => {
+    const book = store.active === mode ? bookOf(store) : store.parked[mode];
+    return sum + book.lessons.length;
+  }, 0);
+}
+
 export function loadStore(): Store {
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return emptyStore();
-    return normalizeStore(JSON.parse(raw)) ?? emptyStore();
+    if (!raw) {
+      revision = null;
+      return emptyStore();
+    }
+    const parsed = JSON.parse(raw) as { updatedAt?: unknown };
+    const store = normalizeStore(parsed);
+    if (!store) {
+      revision = null;
+      return emptyStore();
+    }
+    revision = parseRevision(parsed.updatedAt);
+    return store;
   } catch {
+    revision = null;
     return emptyStore();
   }
 }
@@ -313,12 +344,61 @@ function persisted(store: Store) {
   };
 }
 
-export function saveStore(store: Store) {
+function writeSchedule(store: Store, updatedAt: string | null) {
   const payload = persisted(store);
   if (!payload) return;
-  localStorage.setItem(KEY, JSON.stringify(payload));
+  localStorage.setItem(KEY, JSON.stringify(updatedAt ? { ...payload, updatedAt } : payload));
+  revision = updatedAt;
+}
+
+export function saveStore(store: Store): boolean {
+  const payload = persisted(store);
+  if (!payload) return false;
+  const raw = localStorage.getItem(KEY);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as { updatedAt?: unknown };
+      const previous = normalizeStore(parsed);
+      if (previous && JSON.stringify(persisted(previous)) === JSON.stringify(payload)) {
+        const stamp = parseRevision(parsed.updatedAt);
+        revision = stamp;
+        const canonical = JSON.stringify(stamp ? { ...payload, updatedAt: stamp } : payload);
+        if (raw !== canonical) localStorage.setItem(KEY, canonical);
+        return false;
+      }
+    } catch {
+      // The stored schedule is unreadable, so the next write replaces it.
+    }
+  }
+  writeSchedule(store, new Date().toISOString());
+  return true;
+}
+
+export function stampSchedule(store: Store): string {
+  if (revision) return revision;
+  const updatedAt = new Date().toISOString();
+  writeSchedule(store, updatedAt);
+  return updatedAt;
+}
+
+export function adoptSchedule(store: Store, updatedAt: string) {
+  writeSchedule(store, parseRevision(updatedAt));
+}
+
+export function readStoredSchedule(): unknown | null {
+  const raw = localStorage.getItem(KEY);
+  if (!raw || raw.length > 1_000_000) return null;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
 }
 
 export function storeToJson(store: Store): string {
-  return JSON.stringify(persisted(store) ?? store, null, 2);
+  const payload = persisted(store);
+  if (!payload) return JSON.stringify(store, null, 2);
+  return JSON.stringify(revision ? { ...payload, updatedAt: revision } : payload, null, 2);
 }
