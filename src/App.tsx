@@ -11,8 +11,6 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { authRedirectFailed, clearAuthRedirect, pushCurrent, reconcile, schedulePush, watchAccount } from "./account";
-import { Account } from "./components/Account";
 import { Composer } from "./components/Composer";
 import { DayView } from "./components/DayView";
 import { LessonFace } from "./components/LessonCard";
@@ -57,8 +55,6 @@ export function App() {
   const [panelMonth, setPanelMonth] = useState(() => startOfMonthISO(todayISO()));
   const [miniOpen, setMiniOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [accountOpen, setAccountOpen] = useState(false);
-  const [accountEmail, setAccountEmail] = useState<string | null>(null);
   const [composer, setComposer] = useState<null | { mode: "create" | "edit"; lessonId?: string; draft: Draft; key: number }>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -71,38 +67,8 @@ export function App() {
 
   useEffect(() => {
     if (!data.active) return;
-    if (saveStore(data)) schedulePush();
+    saveStore(data);
   }, [data]);
-
-  useEffect(() => {
-    const failed = authRedirectFailed();
-    if (failed) setToast("This sign-in link did not work. Request a new one on this device.");
-    const stop = watchAccount((email, sync) => {
-      clearAuthRedirect();
-      setAccountEmail(email);
-      if (!email || !sync) return;
-      void reconcile()
-        .then((result) => {
-          if (result.action === "pull" && result.store) {
-            setData(result.store);
-            setToast("Schedule updated from your account.");
-            return;
-          }
-          if (result.action === "push") setToast("Schedule saved to your account.");
-        })
-        .catch(() => setToast("Saved on this device. Sync did not reach your account."));
-    });
-    function onHide() {
-      if (document.visibilityState === "hidden") {
-        void pushCurrent().catch(() => setToast("Saved on this device. Sync did not reach your account."));
-      }
-    }
-    document.addEventListener("visibilitychange", onHide);
-    return () => {
-      stop();
-      document.removeEventListener("visibilitychange", onHide);
-    };
-  }, []);
 
   useEffect(() => {
     document.title = appTitle(data.name);
@@ -136,14 +102,10 @@ export function App() {
       if (event.key === "Escape") {
         setMiniOpen(false);
         setComposer(null);
-        if (accountOpen) {
-          setAccountOpen(false);
-          return;
-        }
         if (data.active) setSettingsOpen(false);
         return;
       }
-      if (typing || composer || settingsOpen || accountOpen) return;
+      if (typing || composer || settingsOpen) return;
       if (event.key === "n" || event.key === "N") {
         event.preventDefault();
         openCreate();
@@ -343,17 +305,8 @@ export function App() {
             <BrandMark />
             <h1>Grid</h1>
           </div>
-          <button type="button" className="ghost" onClick={() => setAccountOpen(true)}>
-            {accountEmail ? "Account" : "Sign in"}
-          </button>
         </header>
         <Setup onComplete={applySetup} />
-        {accountOpen ? <Account email={accountEmail} onClose={() => setAccountOpen(false)} /> : null}
-        {toast ? (
-          <div className="toast" role="status">
-            {toast}
-          </div>
-        ) : null}
       </div>
     );
   }
@@ -384,9 +337,6 @@ export function App() {
         </div>
         <h2 className="range-title">{title}</h2>
         <div className="top-actions">
-          <button type="button" className="ghost" onClick={() => setAccountOpen(true)}>
-            {accountEmail ? "Account" : "Sign in"}
-          </button>
           <button type="button" className="icon-button cal-toggle" aria-label="Open calendar" aria-expanded={miniOpen} onClick={() => setMiniOpen((open) => !open)}>
             <CalendarIcon />
           </button>
@@ -417,7 +367,6 @@ export function App() {
             marked={marked}
             today={today}
             store={data}
-            accountEmail={accountEmail}
             onRestore={(store) => {
               setComposer(null);
               setSettingsOpen(false);
@@ -498,7 +447,6 @@ export function App() {
       {settingsOpen ? (
         <Setup initialName={data.name} currentMode={active} onCancel={() => setSettingsOpen(false)} onComplete={applySetup} />
       ) : null}
-      {accountOpen ? <Account email={accountEmail} onClose={() => setAccountOpen(false)} /> : null}
       {toast ? (
         <div className="toast" role="status">
           {toast}

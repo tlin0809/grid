@@ -1017,13 +1017,6 @@ button:disabled {
   font-weight: 650;
 }
 
-.account-email {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-
 .primary:disabled {
   opacity: 0.45;
 }

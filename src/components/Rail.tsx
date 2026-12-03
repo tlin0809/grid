@@ -11,7 +11,6 @@ export function Rail({
   marked,
   today,
   store,
-  accountEmail,
   onRestore,
   onMessage,
 }: {
@@ -22,7 +21,6 @@ export function Rail({
   marked: Set<string>;
   today: string;
   store: Store;
-  accountEmail: string | null;
   onRestore: (store: Store) => void;
   onMessage: (message: string) => void;
 }) {
@@ -53,11 +51,7 @@ export function Rail({
         today={today}
       />
       <div className="rail__backup">
-        <p>
-          {accountEmail
-            ? `Signed in as ${accountEmail}. This schedule syncs to your phone, iPad, and laptop.`
-            : "Saved in this browser. Sign in with your email to use the same schedule on your phone, iPad, and laptop."}
-        </p>
+        <p>Saved in this browser. A backup file can move the schedule to your iPad, laptop, or phone.</p>
         {pending ? (
           <div className="restore-confirm">
             <p>Replace the calendars on this device with that backup?</p>
